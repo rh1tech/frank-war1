@@ -1,0 +1,82 @@
+{
+  "$schema": "https://raw.githubusercontent.com/rh1tech/frank-firmware/main/schema/firmware.schema.json",
+  "schema": 1,
+  "slug": "frank-war1",
+  "name": "frank-war1",
+  "category": "game",
+  "authors": [
+    "Mikhail Matveev",
+    "Alejandro Coto"
+  ],
+  "psram": "required",
+  "audio": [
+    "I2S"
+  ],
+  "text": {
+    "en": {
+      "excerpt": "Warcraft. Orcs & Humans, with a computer opponent that plays like the original one.",
+      "summary": "Warcraft. Orcs & Humans, with a computer opponent that plays like the original one. You need the original game files.",
+      "highlights": [
+        "The war1 engine with your own DATA.WAR.",
+        "A computer opponent that makes the original’s decisions.",
+        "OPL2 music over HDMI or I2S."
+      ]
+    },
+    "ru": {
+      "excerpt": "Warcraft. Orcs & Humans; компьютер играет так же, как в оригинале.",
+      "summary": "Warcraft. Orcs & Humans; компьютер играет так же, как в оригинале. Нужны файлы оригинальной игры.",
+      "highlights": [
+        "Движок war1 с вашим DATA.WAR.",
+        "Компьютерный противник принимает те же решения, что в оригинале.",
+        "Музыка OPL2 по HDMI или I2S."
+      ]
+    },
+    "uk": {
+      "excerpt": "Warcraft. Orcs & Humans; комп’ютер грає так само, як в оригіналі.",
+      "summary": "Warcraft. Orcs & Humans; комп’ютер грає так само, як в оригіналі. Потрібні файли оригінальної гри.",
+      "highlights": [
+        "Рушій war1 з вашим DATA.WAR.",
+        "Комп’ютерний супротивник ухвалює ті самі рішення, що в оригіналі.",
+        "Музика OPL2 через HDMI або I2S."
+      ]
+    },
+    "be": {
+      "excerpt": "Warcraft. Orcs & Humans; камп’ютар гуляе гэтак жа, як у арыгінале.",
+      "summary": "Warcraft. Orcs & Humans; камп’ютар гуляе гэтак жа, як у арыгінале. Патрэбны файлы арыгінальнай гульні.",
+      "highlights": [
+        "Рухавік war1 з вашым DATA.WAR.",
+        "Камп’ютарны праціўнік прымае тыя самыя рашэнні, што ў арыгінале.",
+        "Музыка OPL2 праз HDMI або I2S."
+      ]
+    },
+    "de": {
+      "excerpt": "Warcraft. Orcs & Humans; der Computergegner spielt wie im Original.",
+      "summary": "Warcraft. Orcs & Humans; der Computergegner spielt wie im Original. Du brauchst die originalen Spieldateien.",
+      "highlights": [
+        "Die war1-Engine mit Ihrer eigenen DATA.WAR.",
+        "Ein Computergegner, der die Entscheidungen des Originals trifft.",
+        "OPL2-Musik über HDMI oder I2S."
+      ]
+    }
+  },
+  "screenshots": [
+    "screens/bench1.png",
+    "screens/bench2.png",
+    "screens/bench3.png"
+  ],
+  "entries": [
+    {
+      "id": "war1",
+      "title": "Warcraft",
+      "description": "Warcraft: Orcs and Humans on war1, with the original game's computer player. Needs your own DATA.WAR in /war1.",
+      "controls": "USB keyboard and mouse, USB gamepad. F12: settings.",
+      "cover": "cover.png",
+      "coverCredit": {
+        "source": "[File:Warcraft_-_Orcs_%26_Humans_Coverart.png](https://en.wikipedia.org/wiki/File:Warcraft_-_Orcs_%26_Humans_Coverart.png)",
+        "author": "Blizzard Entertainment",
+        "licence": "box art, copyright Blizzard Entertainment, used for identification",
+        "notes": "MS-DOS CD-ROM box front, 252x320; image mode"
+      }
+    }
+  ]
+}
