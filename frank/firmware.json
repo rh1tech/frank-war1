@@ -17,45 +17,50 @@
       "excerpt": "Warcraft. Orcs & Humans, with a computer opponent that plays like the original one.",
       "summary": "Warcraft. Orcs & Humans, with a computer opponent that plays like the original one. You need the original game files.",
       "highlights": [
-        "The war1 engine with your own DATA.WAR.",
-        "A computer opponent that makes the original’s decisions.",
-        "OPL2 music over HDMI or I2S."
+        "Both campaigns; you can start from any mission.",
+        "Needs DATA.WAR from the original game.",
+        "Original music and sound effects.",
+        "Sound over HDMI or from the board's own output."
       ]
     },
     "ru": {
       "excerpt": "Warcraft. Orcs & Humans; компьютер играет так же, как в оригинале.",
       "summary": "Warcraft. Orcs & Humans; компьютер играет так же, как в оригинале. Нужны файлы оригинальной игры.",
       "highlights": [
-        "Движок war1 с вашим DATA.WAR.",
-        "Компьютерный противник принимает те же решения, что в оригинале.",
-        "Музыка OPL2 по HDMI или I2S."
+        "Обе кампании; начать можно с любой миссии.",
+        "Нужен файл DATA.WAR из оригинальной игры.",
+        "Оригинальная музыка и звуки.",
+        "Звук по HDMI или с аудиовыхода платы."
       ]
     },
     "uk": {
       "excerpt": "Warcraft. Orcs & Humans; комп’ютер грає так само, як в оригіналі.",
       "summary": "Warcraft. Orcs & Humans; комп’ютер грає так само, як в оригіналі. Потрібні файли оригінальної гри.",
       "highlights": [
-        "Рушій war1 з вашим DATA.WAR.",
-        "Комп’ютерний супротивник ухвалює ті самі рішення, що в оригіналі.",
-        "Музика OPL2 через HDMI або I2S."
+        "Обидві кампанії; почати можна з будь-якої місії.",
+        "Потрібен файл DATA.WAR з оригінальної гри.",
+        "Оригінальна музика і звуки.",
+        "Звук через HDMI або з аудіовиходу плати."
       ]
     },
     "be": {
       "excerpt": "Warcraft. Orcs & Humans; камп’ютар гуляе гэтак жа, як у арыгінале.",
       "summary": "Warcraft. Orcs & Humans; камп’ютар гуляе гэтак жа, як у арыгінале. Патрэбны файлы арыгінальнай гульні.",
       "highlights": [
-        "Рухавік war1 з вашым DATA.WAR.",
-        "Камп’ютарны праціўнік прымае тыя самыя рашэнні, што ў арыгінале.",
-        "Музыка OPL2 праз HDMI або I2S."
+        "Абедзве кампаніі; пачаць можна з любой місіі.",
+        "Патрэбны файл DATA.WAR з арыгінальнай гульні.",
+        "Арыгінальная музыка і гукі.",
+        "Гук праз HDMI або з аўдыявыхаду платы."
       ]
     },
     "de": {
       "excerpt": "Warcraft. Orcs & Humans; der Computergegner spielt wie im Original.",
       "summary": "Warcraft. Orcs & Humans; der Computergegner spielt wie im Original. Du brauchst die originalen Spieldateien.",
       "highlights": [
-        "Die war1-Engine mit Ihrer eigenen DATA.WAR.",
-        "Ein Computergegner, der die Entscheidungen des Originals trifft.",
-        "OPL2-Musik über HDMI oder I2S."
+        "Beide Kampagnen; du kannst mit jeder Mission anfangen.",
+        "Braucht DATA.WAR aus dem Originalspiel.",
+        "Musik und Geräusche des Originals.",
+        "Ton über HDMI oder den Audioausgang der Platine."
       ]
     }
   },
