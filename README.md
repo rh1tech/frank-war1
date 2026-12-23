@@ -1,66 +1,161 @@
-# frank-war1
+# FRANK Warcraft
 
-**Warcraft: Orcs & Humans on the RP2350.** The whole game runs on
-one RP2350 microcontroller with PSRAM: HDMI video, sound with OPL2 music over HDMI or I2S,
-USB keyboard, mouse and gamepads, and the game data on a microSD card.
+Official page: **[frank.rh1.tech](https://frank.rh1.tech/)** — hub for all FRANK boards and firmware.
 
-The engine is [war1](https://github.com/acoto87/war1), an open-source
-reimplementation of Warcraft: Orcs & Humans in C. The port adds a platform
-layer for the board, and a computer opponent that behaves like the original
-game's (WAR.EXE "FLOPPY VERSION 1.20"): same decisions, same order of work,
-same random draws. `docs/ai.md` describes that behaviour in detail.
+Warcraft: Orcs & Humans for the Raspberry Pi Pico 2 (RP2350), with HDMI, VGA or composite output, SD card, USB or PS/2 keyboard and mouse, gamepads and AdLib music.
 
-No Blizzard code or data is in this repository. You need your own copy of the
-game's `DATA.WAR`.
+The engine is [war1](https://github.com/acoto87/war1), an open-source reimplementation in C. The port adds the platform for the boards and a computer opponent that behaves like the original game's (WAR.EXE "FLOPPY VERSION 1.20"): same decisions, same order of work, same random draws. [docs/ai.md](docs/ai.md) describes it in detail.
 
-## What's here
+No Blizzard code or data is in this repository. You need your own copy of the game's `DATA.WAR`.
 
-| Path | What it is |
-|---|---|
-| `master/` | Firmware: boot, console shell, HDMI video and audio, I2S audio, USB host, microSD, the game's platform layer (`src/game/`) |
-| `port/` | Glue between war1 and the platform: a small SDL3 stand-in (`fsdl.c`), the original computer player, unit scripts, orders and movement |
-| `common/` | Board definitions (FRANK Core 2, M2), clocks, PSRAM setup |
-| `host/` | The same game on macOS/Linux with SDL3, for development: headless deterministic runs, input scripts, replays, audio capture |
-| `third_party/` | war1, emu8950, Apogee AL_MIDI (see Credits) |
-| `tools/` | Bench and debug tools (flashing, UART console, SD copy, frame capture, AI comparison) |
-| `tools/psram_unstick/` | RAM-only loader that frees a board whose flash reads back as noise in BOOTSEL |
-| `tools/agent/` | The kit that played both campaigns on the host build, and the 24 winning replays |
-| `docs/ai.md` | How the original computer player works, routine by routine |
+## Screenshots
+
+| Welcome screen | Title | Orcs, mission 3 |
+|:---:|:---:|:---:|
+| ![Welcome screen](screenshots/welcome.png) | ![Title](screenshots/title.png) | ![Orcs, mission 3](screenshots/orcs.png) |
+| **Humans, mission 12** | **Paused game** | **Settings** |
+| ![Humans, mission 12](screenshots/game.png) | ![Paused game](screenshots/paused.png) | ![Settings](screenshots/settings.png) |
+
+## Supported Boards
+
+The firmware is built on [frank-sdk](https://github.com/rh1tech/frank-sdk), and runs on every board it supports that has a picture output:
+
+| ID | Board | Video | Sound | Keyboard / mouse / pad |
+|----|-------|-------|-------|------------------------|
+| M1 | Murmulator 1.x pinout (FRANK M1, M1P2) | HDMI (PIO), VGA (PIO) | I2S DAC, PWM, HDMI | USB, PS/2 |
+| M2 | [FRANK](https://rh1.tech/projects/frank?area=about) M2 / [Murmulator](https://murmulator.ru) 2.0 pinout | HDMI, VGA (HSTX or PIO), composite | I2S DAC, PWM, HDMI | USB, PS/2, NES/SNES |
+| NA | FRANK Next rev A (1.xx) | HDMI | TLV320 codec, HDMI | USB (on-board hub) |
+| NB | FRANK Next rev B (2.xx), not tested: no board built yet | HDMI | TLV320 codec, HDMI | USB (on-board hub) |
+| FZ | FRANK Z0 | HDMI | TLV320 codec (speaker or jack), PCM5122 HAT, HDMI | USB (PIO-USB) |
+| FN | FRANK Nano | HDMI | HDMI | USB (PIO-USB) |
+| Z0 | [Waveshare RP2350-PiZero](https://www.waveshare.com/rp2350-pizero.htm) | HDMI (PIO) | I2S DAC module, PCM5122 HAT, PWM, HDMI | USB (PIO-USB socket), PS/2, NES/SNES |
+| OP | [Olimex PICO-PC](https://www.olimex.com/Products/MicroPython/PICO/PICO-PC/) with a Pico 2 | HDMI, VGA (HSTX or PIO) | PWM, HDMI | USB, PS/2, NES/SNES |
+| AF | [Adafruit Fruit Jam](https://www.adafruit.com/product/6200) | HDMI | TLV320 codec, HDMI | USB (PIO-USB) |
+| OL | [Olimex RP2350pc](https://www.olimex.com/Products/RaspberryPi/PICO/RP2350pc/) | HDMI | ES8311 codec, HDMI | USB (on-board hub) |
+| C2 | FRANK Core 2 / Core 2U (the master chip) | HDMI | I2S DAC, HDMI | USB (on-board hub) |
+| PB | FRANK PGA rev B (2.00): a PGA2350 on the M2 pinout | one-pin composite (NTSC); HDMI and VGA as M2 | I2S DAC | USB, PS/2 |
+
+The pins of each board are in frank-sdk's board pages: [docs/boards](https://github.com/rh1tech/frank-sdk/tree/main/docs/boards).
+
+## Features
+
+- 60 frames a second, also in the last missions, at 504 MHz (measured on the M2 with HDMI)
+- Both campaigns, with the original's computer opponent
+- OPL2 music played live, digitized sounds and speech
+- Sound through HDMI, an I2S DAC, PWM, the board's codec or a PCM5122 DAC HAT, switchable while the game runs
+- Any mission of either side can be started from the menu
+- USB and PS/2 mouse and keyboard; USB gamepads (XInput, DualShock 4, DualSense, generic HID), NES and SNES pads move the pointer
+- 320x200 in the middle of a 640x480 signal, or stretched over the full height as a VGA monitor showed it
+- CRT effect (scanlines or an aperture grille) on the HSTX HDMI boards
+- A clock that fails to start goes back to the safe ones by itself
+
+Not there: saving and loading. The engine has neither yet, so the game's own Save and Load buttons do nothing; the menu's "Start a mission" is the way back to where you were.
+
+## Hardware Requirements
+
+- One of the boards above, or a Raspberry Pi Pico 2 (RP2350) wired as one of them
+- **8MB QSPI PSRAM** (mandatory)
+- **SD card**
+- **Mouse** (USB or PS/2), or a gamepad; a keyboard for the hot keys
+
+### PSRAM Options
+
+FRANK Warcraft requires 8MB PSRAM to run. You can obtain PSRAM-equipped hardware in several ways:
+
+1. **Solder a PSRAM chip** on top of the Flash chip on a Pico 2 clone (SOP-8 flash chips are only available on clones, not the original Pico 2)
+2. **Build a [Nyx 2](https://rh1.tech/projects/nyx?area=nyx2)** -- a DIY RP2350 board with integrated PSRAM
+3. **Purchase a [Pimoroni Pico Plus 2](https://shop.pimoroni.com/products/pimoroni-pico-plus-2?variant=42092668289107)** -- a ready-made Pico 2 with 8MB PSRAM
+4. **Use a board with PSRAM on it**: FRANK Next, Z0 and Nano, Waveshare RP2350-PiZero, Fruit Jam, Olimex RP2350pc, FRANK Core 2
+
+On M1 and M2 the PSRAM chip-select pin is found from the chip package: GPIO47 on an RP2350B, GPIO19 (M1) or GPIO8 (M2) on an RP2350A.
+
+## Firmware Files
+
+`<board>_frank-war1_<version>.uf2` is the board's default output (HDMI), `<board>_frank-war1-<output>_<version>.uf2` another one: `vga` (HSTX: M2, OP), `vgapio` (PIO: M1, M2, OP), `composite` (M2), `cvbs` (one pin: PB).
+
+The HDMI image is plain DVI until Settings > Sound > Output is HDMI. Del held at power-on goes back to DVI and the default clocks.
+
+### Clocks
+
+504 / 126 / 126 MHz (CPU / PSRAM / flash) by default; 378 MHz can be chosen in Settings > System. HDMI through PIO (M1, Z0) and composite are 504 only (`cvbs`: 501). The image starts at the safe clocks (378 / 66 / 66, or 504 / 66 / 66 where 378 has no picture) and comes back to them when a start hangs.
+
+## SD Card Setup
+
+1. Format an SD card as FAT32 or exFAT
+2. Copy `DATA.WAR` of Warcraft: Orcs & Humans for DOS (retail or the shareware demo) to `/war1/DATA.WAR`
+
+From version 1.xx: the same folder works. The settings are now in `/frank-war1.ini`; `/war1/frank.cfg` and `/war1/launch.cfg` are not read any more.
+
+| Key | Values | Meaning |
+|-----|--------|---------|
+| `cpu_mhz` | 378, 504 (default) | CPU clock |
+| `psram_mhz`, `flash_mhz` | 66, 84, 100, 126 (default), 168 | Memory clocks at most (the board's top) |
+| `shift_x`, `shift_y` | -32..32 | Picture shift |
+| `stretch` | 0, 1 | The picture over the full height |
+| `show_fps` | 0, 1 | Frames a second in the corner |
+| `crt`, `crt_strength` | `off`, `scanlines`, `grille`; 0..10 | The CRT effect |
+| `tv` | `ntsc`, `pal` | Composite TV system |
+| `audio` | `auto`, `hdmi`, `speaker`, `headphones`, `hat` | Sound output |
+| `fx_volume`, `music_volume` | 0..10 | Volumes |
+| `mouse`, `left_handed` | 1..10; 0, 1 | Pointer speed; the mouse buttons swapped |
+| `keyboard` | 0 US, 1 UK, 2 German, 3 French | Keyboard layout |
+| `pad_speed`, `dead_zone` | 1..10; 5..60 | The pad's pointer speed and its stick's dead zone |
+| `intro`, `welcome` | 0, 1 | The game's introduction; the welcome screen |
+
+All of them are in F12 too.
+
+## Controls
+
+| Input | Action |
+|-------|--------|
+| Left button | Select, choose; drag for a group |
+| Right button | Move or attack with what is selected |
+| Arrow keys, or the pointer at the edge | Scroll the map |
+| **F12** (pad: Back / Select) | Menu over the game, Settings |
+
+The rest is the original's: see the game's manual.
 
 ## Building
 
-Firmware (Raspberry Pi Pico SDK, ARM GCC, CMake, Ninja):
+Needs the [Pico SDK](https://github.com/raspberrypi/pico-sdk) (2.0+, `PICO_SDK_PATH`) and the ARM GCC toolchain.
 
-    ./build.sh            # FRANK Core 2         -> build/master/frank-war1.elf
-    ./build.sh M2         # Murmulator / FRANK M2 -> build/m2/frank-war1.elf
-    ./build.sh M2 cdc     # development build: the USB port is a serial console
-                          # (no keyboard; "~BOOT~" restarts into BOOTSEL)
+```bash
+git clone --recursive https://github.com/rh1tech/frank-war1.git
+cd frank-war1
+./build.sh M2                              # HDMI, into build/fw
+./build.sh M2 -DFRANK_VIDEO_OUT=vga        # another output
+./release.sh 2.00                          # every board and output, into release/
+```
 
-Release firmware (both boards, into `release/`; `--publish` tags and makes
-the GitHub release):
+| Option | Description |
+|--------|-------------|
+| `-DFRANK_BOARD=M2` | M1 M2 NA NB FZ FN Z0 OP AF OL PB C2 |
+| `-DFRANK_VIDEO_OUT=hdmi` | `hdmi`, `vga`, `composite` or `cvbs`, where the board has it |
+| `-DFRANK_VGA_BACKEND=hstx` | VGA through `hstx` or `pio` |
+| `-DFRANK_CONSOLE=usb` | Development: the native USB is a serial console (`~BOOT~` reboots into BOOTSEL) |
 
-    ./release.sh 1.00     # -> release/core2_frank-war1_1_00.uf2, m2_frank-war1_1_00.uf2
+Flashing: hold BOOTSEL while powering up, then copy the UF2 to the `RP2350` drive or `picotool load -v -x FILE.uf2`.
 
-Host build (clang, SDL3 via pkg-config):
+| Path | What it is |
+|---|---|
+| `src/` | The firmware: start, picture, sound, settings, menus (`src/ui/`), the game's platform layer (`src/game/`) |
+| `port/` | Glue between war1 and the platform: a small SDL3 stand-in (`fsdl.c`), the original computer player, unit scripts, orders and movement |
+| `host/` | The same game on macOS/Linux with SDL3 |
+| `third_party/` | war1, emu8950, Apogee AL_MIDI (see Credits) |
+| `tools/host_render.sh` | Draws the menus on the desktop, to PNGs |
+| `tools/psram_unstick/` | RAM-only loader that frees a board whose flash reads back as noise in BOOTSEL |
+| `tools/agent/` | The kit that played both campaigns on the host build, and the 24 winning replays |
 
-    host/build.sh         # -> build/host/war1-host
+### On the desktop
 
-## Game data
+    host/build.sh         # clang, SDL3 via pkg-config -> build/host/war1-host
 
-Copy your `DATA.WAR` to `/war1/DATA.WAR` on the microSD card. An optional
-`/war1/frank.cfg` holds the settings: F12 opens the settings window (sound
-output, volume, sound effects, music, mouse speed; F12 on the welcome screen
-too). Sound goes out over HDMI (44.1 kHz stereo audio packets) or the I2S DAC.
+Link or copy `DATA.WAR` into `build/host/run/` and run the binary from there:
 
-For the host build, link or copy `DATA.WAR` into `build/host/run/` and run
-the binary from there:
-
-    cd build/host/run && ../war1-host                        # windowed play: WAR_WINDOW=1
+    cd build/host/run && WAR_WINDOW=1 ../war1-host           # windowed play
     ../war1-host --race human --mission 3                    # straight into a campaign mission
 
-The host build is headless and deterministic by default: virtual time only
-advances while the game waits for its next frame. `host/plat_host.c` lists
-its options (input scripts, recording, replay checks, WAV capture).
+Without `WAR_WINDOW` it is headless and deterministic: virtual time only advances while the game waits for its next frame. `host/plat_host.c` lists its options (input scripts, recording, replay checks, WAV capture).
 
 ## Campaign replays
 
@@ -75,16 +170,15 @@ and `tools/agent/README.md` explains how to rebuild it and play a replay:
 
 A replay ends with `campaign result: win at tick T`.
 
-On this build the orc replays win with the fog edge fix off (`WAR_FOGFIX=0`
-on the host, `fogfix=0` in `/war1/launch.cfg` on the board; it is on by
-default); the human ones were made on earlier builds and drift.
+On this build the orc replays win with the fog edge fix off (`WAR_FOGFIX=0`;
+it is on by default); the human ones were made on earlier builds and drift.
 
 A whole campaign can be played from the menus, each mission by its replay:
-`WAR_CAMPAIGN=DIR` on the host, the console's `campaign` on the board (the
-`cdc` build), with `DIR/L<level>.txt` (`/war1/L<level>.txt` on the card) per
+`WAR_CAMPAIGN=DIR` on the host, the console's `campaign` on the board (a
+`-DFRANK_CONSOLE=usb` build), with `DIR/L<level>.txt` (`/war1/L<level>.txt` on the card) per
 level: the replay with its `quit` line dropped, level 117 + 2 x (mission - 1)
 for humans, 118 + 2 x (mission - 1) for orcs. The board's `speed <n>` plays
-up to n times faster (as fast as it can: about 5x).
+up to n times faster (as fast as it can).
 
 ## Credits
 
@@ -99,17 +193,13 @@ up to n times faster (as fast as it can: about 5x).
 - **Apogee Sound System AL_MIDI** © 1994-1995 Apogee Software, Ltd., as
   released under the GPL and used in Chocolate Blood: the Adlib MIDI player and
   General MIDI timbre bank (GPL-2.0-or-later).
-- **[FatFs](http://elm-chan.org/fsw/ff/)** by ChaN: the FAT file system
-  (FatFs license).
-- **[pico_fatfs / SD card SPI driver](https://github.com/elehobica/pico_fatfs)**
-  by Elehobica (BSD 2-Clause), with Raspberry Pi's PIO SPI (BSD-3-Clause).
-- **XInput host driver** from [usb64](https://github.com/Ryzee119/usb64) by
-  Ryan Wendland (MIT), and the **TinyUSB** HID host example (MIT).
+- **[frank-sdk](https://github.com/rh1tech/frank-sdk)** (MIT): board support,
+  video, audio, input and storage, with their own credits.
+- **[Inter](https://rsms.me/inter/)** by Rasmus Andersson: the menus' font
+  (OFL, `fonts/OFL.txt`).
 - **[Raspberry Pi Pico SDK](https://github.com/raspberrypi/pico-sdk)** and
   **[TinyUSB](https://github.com/hathach/tinyusb)** (BSD-3-Clause, MIT).
 - **[SDL3](https://www.libsdl.org/)** for the host build (zlib).
-- PSRAM setup from **frank-blood** / **frank-quake2**, earlier ports to the
-  FRANK boards.
 
 The original computer player was worked out from a decompilation of WAR.EXE
 1.20 made with **warcraft1-rebirth**'s tools, and checked against the community's
@@ -125,7 +215,8 @@ The campaign strategies behind the replays drew on the mission walkthroughs at
 
 ## License
 
-Copyright (c) 2026 Mikhail Matveev <xtreme@rh1.tech>, https://rh1.tech
+GPL-2.0-or-later. See [LICENSE](LICENSE). Third-party code keeps its own license, as noted in each file and above.
 
-GPL-2.0-or-later (see `LICENSE`). Third-party code keeps its own license, as
-noted in each file and above.
+## Author
+
+Mikhail Matveev <xtreme@rh1.tech>

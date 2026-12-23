@@ -1300,7 +1300,11 @@ WarEntity* we_createEntity(WarContext* context, WarEntityType type, bool addToSc
     WarEntity* entity = NULL;
     for (u32 i = 1; i < MAX_ENTITIES_COUNT; i++)
     {
+#ifdef WAR_FRANK
+        if (!(manager->used[i >> 5] >> (i & 31) & 1))
+#else
         if (manager->entities[i].id == 0)
+#endif
         {
             entity = &manager->entities[i];
             break;
@@ -1316,6 +1320,7 @@ WarEntity* we_createEntity(WarContext* context, WarEntityType type, bool addToSc
     entity->id   = (u16)++manager->nextEntityId;
     entity->type = (u16)type;
 #ifdef WAR_FRANK
+    manager->used[(entity - manager->entities) >> 5] |= 1u << ((entity - manager->entities) & 31);
     if (!manager->slotById)
         manager->slotById = (u16*)calloc(65536, sizeof(u16));
     if (manager->slotById)
@@ -1827,6 +1832,7 @@ void we_removeEntity(WarContext* context, WarEntity* entity)
 #ifdef WAR_FRANK
     if (manager->slotById && manager->slotById[entityId] == (u16)(entity - manager->entities))
         manager->slotById[entityId] = 0;
+    manager->used[(entity - manager->entities) >> 5] &= ~(1u << ((entity - manager->entities) & 31));
 #endif
     // Free the flat-pool slot and return it for reuse
     *entity = (WarEntity){0};

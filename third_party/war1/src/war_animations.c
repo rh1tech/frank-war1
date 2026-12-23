@@ -186,7 +186,11 @@ void wanim_updateAnimations(WarContext* context)
     WarEntityManager* manager = we_getEntityManager(context);
     assert(manager);
 
+#ifdef WAR_FRANK
+    for (s32 i = we_nextUsed(manager, 0); i < MAX_ENTITIES_COUNT; i = we_nextUsed(manager, i + 1))
+#else
     for(s32 i = 0; i < MAX_ENTITIES_COUNT; i++)
+#endif
     {
         WarEntity* entity = &manager->entities[i];
         if (entity->id != 0 && we_isComponentEnabled(context, entity, COMP_ANIMATIONS))

@@ -66,6 +66,8 @@ void fsdl_text(char c);
 void fsdl_mouse_move(int x, int y);
 void fsdl_mouse_button(int button, bool down, int x, int y);
 void fsdl_quit(void);
+/* The frame plat_present() returned no longer holds what was drawn in it. */
+void fsdl_frame_lost(void);
 void fsdl_audio_render(int16_t *out, int frames);
 
 #ifdef __cplusplus

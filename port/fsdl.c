@@ -336,6 +336,10 @@ struct SDL_Renderer {
 };
 static struct SDL_Renderer the_renderer;
 
+/* What is drawn stays inside this: the map's window while the map is drawn,
+ * a piece of the panels while they are (below); else the screen. */
+static struct { int x0, y0, x1, y1; } clip = { 0, 0, W, H };
+
 struct SDL_Texture {
     int w, h;
     SDL_PixelFormat fmt;
@@ -349,6 +353,8 @@ struct SDL_Texture {
     uint16_t *px565;     /* RGBA32 with no transparent texel: the picture in
                             RGB565, made at update (the minimap) */
     bool opaque;
+    uint32_t version;    /* RGBA32: its picture's number, another when it changes */
+    bool tiled;          /* the map's sheet of 16x16 tiles (tile_cached) */
 };
 
 /* FONT2's black pixels (the glyphs' outline) drawn; off for the status
@@ -392,27 +398,129 @@ bool SDL_SetRenderDrawBlendMode(SDL_Renderer *r, SDL_BlendMode mode) {
     return true;
 }
 
+static void clear(SDL_Renderer *r);
+
+/* ---- the panels kept ----
+ * The frame is one buffer that keeps what was drawn. The game draws all of it
+ * every frame: the map in its window, then the panels, the minimap, the text
+ * and the pointer, mostly the same as before. FRANK_MapWindow, where the map
+ * begins, keeps the map in its window; from FRANK_PanelsBegin on, what is
+ * drawn is only listed. When the frame is presented the list is compared with
+ * the last one's, and what lies where something came, went or changed is
+ * drawn again; in the map's window, new under it, all of it. A frame that is
+ * not made this way (a menu's, a scene's) is drawn as it comes. */
+enum { OP_FILL, OP_FRAME, OP_LINE, OP_TEXTURE };
+typedef struct {
+    uint8_t kind, flip, a, alpha, outline, has_src, has_dst, opaque;
+    uint16_t c565, tint;
+    uint8_t mr, mg, mb, pad;
+    SDL_FRect src, dst;
+    SDL_Texture *t;
+    const uint8_t *px;
+    uint32_t version;
+    int cx, cy, cw, ch;
+} op_t;
+typedef struct { uint32_t hash; int16_t x0, y0, x1, y1; } mark_t;
+#define OPS 192
+static op_t ops[OPS];
+static mark_t marks[2][OPS];
+static int nops, nlast = -1;        /* -1: the frame's panels are not the last list's */
+static int cur_marks;
+static bool clear_due, listing;
+static struct { int x0, y0, x1, y1; } window;
+
+static void clip_to(int x0, int y0, int x1, int y1) {
+    clip.x0 = x0 < 0 ? 0 : x0, clip.y0 = y0 < 0 ? 0 : y0;
+    clip.x1 = x1 > W ? W : x1, clip.y1 = y1 > H ? H : y1;
+}
+
+void fsdl_frame_lost(void) { nlast = -1; }
+
+static void ops_flush(SDL_Renderer *r);
+
+void FRANK_MapWindow(SDL_Renderer *r, int x, int y, int w, int h) {
+    window.x0 = x, window.y0 = y, window.x1 = x + w, window.y1 = y + h;
+    if (!clear_due || nlast < 0) {
+        nlast = -1;                /* all of the panels again, over a cleared frame */
+        if (clear_due) clear(r);
+    }
+    clear_due = false;
+    clip_to(x, y, x + w, y + h);
+    /* (the ground has see-through pixels: black, not the last frame's) */
+    for (int j = clip.y0; j < clip.y1; j++) memset(r->fb + j * W + clip.x0, 0, (size_t)(clip.x1 - clip.x0) * 2);
+}
+
+void FRANK_PanelsBegin(SDL_Renderer *r) {
+    (void)r;
+    clip_to(0, 0, W, H);
+    listing = true;
+    nops = 0;
+}
+
+/* before anything is drawn: true, the operation is listed instead */
+static op_t *op_new(SDL_Renderer *r, int kind) {
+    if (!listing) {
+        if (clear_due) clear(r), clear_due = false, nlast = -1;
+        return NULL;
+    }
+    if (nops == OPS) {             /* too many to keep: as they come, from here */
+        ops_flush(r);
+        nlast = -1;
+        return NULL;
+    }
+    op_t *o = &ops[nops];
+    memset(o, 0, sizeof *o);
+    o->kind = (uint8_t)kind;
+    o->c565 = r->c565;
+    o->a = r->a;
+    return o;
+}
+
+static void op_done(op_t *o, int x0, int y0, int x1, int y1) {
+    uint32_t h = 2166136261u;
+    const uint32_t *w = (const uint32_t *)o;
+    for (unsigned i = 0; i < sizeof *o / 4; i++) h = (h ^ w[i]) * 0x9E3779B1u, h ^= h >> 15;
+    mark_t *m = &marks[cur_marks][nops++];
+    m->hash = h;
+    m->x0 = (int16_t)(x0 < 0 ? 0 : x0 > W ? W : x0), m->y0 = (int16_t)(y0 < 0 ? 0 : y0 > H ? H : y0);
+    m->x1 = (int16_t)(x1 > W ? W : x1 < 0 ? 0 : x1), m->y1 = (int16_t)(y1 > H ? H : y1 < 0 ? 0 : y1);
+}
+
 bool SDL_RenderClear(SDL_Renderer *r) {
-    uint32_t c = r->c565 | (uint32_t)r->c565 << 16;
-    uint32_t *p = (uint32_t *)r->fb;
-    for (int i = 0; i < W * H / 2; i++) p[i] = c;
+    (void)r;
+    clear_due = true;
+    listing = false;
+    clip_to(0, 0, W, H);
     return true;
 }
 
+static void clear(SDL_Renderer *r) {
+    uint32_t c = r->c565 | (uint32_t)r->c565 << 16;
+    uint32_t *p = (uint32_t *)r->fb;
+    for (int i = 0; i < W * H / 8; i++, p += 4) p[0] = c, p[1] = c, p[2] = c, p[3] = c;
+}
+
 bool SDL_RenderPresent(SDL_Renderer *r) {
+    if (listing) ops_flush(r);
+    if (clear_due) clear(r), clear_due = false, nlast = -1;
+    uint16_t *const was = r->fb;
     r->fb = plat_present();
+    if (r->fb != was) nlast = -1;
     return true;
 }
 
 /* Pixel edges of a float span, the way SDL rasterises: a pixel is covered
  * when its centre is inside. */
-static inline int edge(float v) { return (int)floorf(v + 0.5f); }
+static inline int ifloor(float v) { const int i = (int)v; return i - (v < (float)i); }
+static inline int iceil(float v) { const int i = (int)v; return i + (v > (float)i); }
+static inline int edge(float v) { return ifloor(v + 0.5f); }
+
 
 static void fill_span(SDL_Renderer *r, int x0, int x1, int y0, int y1) {
-    if (x0 < 0) x0 = 0;
-    if (y0 < 0) y0 = 0;
-    if (x1 > W) x1 = W;
-    if (y1 > H) y1 = H;
+    if (x0 < clip.x0) x0 = clip.x0;
+    if (y0 < clip.y0) y0 = clip.y0;
+    if (x1 > clip.x1) x1 = clip.x1;
+    if (y1 > clip.y1) y1 = clip.y1;
     if (x0 >= x1 || y0 >= y1 || r->a == 0) return;
     const uint16_t c = r->c565;
     if (r->a == 255) {
@@ -429,26 +537,41 @@ static void fill_span(SDL_Renderer *r, int x0, int x1, int y0, int y1) {
     }
 }
 
-bool SDL_RenderFillRect(SDL_Renderer *r, const SDL_FRect *rc) {
-    if (!rc) { fill_span(r, 0, W, 0, H); return true; }
+static void draw_fill(SDL_Renderer *r, const SDL_FRect *rc) {
     fill_span(r, edge(rc->x), edge(rc->x + rc->w), edge(rc->y), edge(rc->y + rc->h));
+}
+
+bool SDL_RenderFillRect(SDL_Renderer *r, const SDL_FRect *rc) {
+    static const SDL_FRect all = {0, 0, W, H};
+    if (!rc) rc = &all;
+    op_t *o = op_new(r, OP_FILL);
+    if (!o) return draw_fill(r, rc), true;
+    o->dst = *rc;
+    op_done(o, edge(rc->x), edge(rc->y), edge(rc->x + rc->w), edge(rc->y + rc->h));
     return true;
 }
 
-bool SDL_RenderRect(SDL_Renderer *r, const SDL_FRect *rc) {
+static void draw_frame(SDL_Renderer *r, const SDL_FRect *rc) {
     int x0 = edge(rc->x), y0 = edge(rc->y);
     int x1 = edge(rc->x + rc->w), y1 = edge(rc->y + rc->h);
-    if (x1 <= x0 || y1 <= y0) return true;
+    if (x1 <= x0 || y1 <= y0) return;
     fill_span(r, x0, x1, y0, y0 + 1);
     if (y1 - 1 > y0) fill_span(r, x0, x1, y1 - 1, y1);
     fill_span(r, x0, x0 + 1, y0 + 1, y1 - 1);
     if (x1 - 1 > x0) fill_span(r, x1 - 1, x1, y0 + 1, y1 - 1);
+}
+
+bool SDL_RenderRect(SDL_Renderer *r, const SDL_FRect *rc) {
+    op_t *o = op_new(r, OP_FRAME);
+    if (!o) return draw_frame(r, rc), true;
+    o->dst = *rc;
+    op_done(o, edge(rc->x), edge(rc->y), edge(rc->x + rc->w), edge(rc->y + rc->h));
     return true;
 }
 
-bool SDL_RenderLine(SDL_Renderer *r, float fx1, float fy1, float fx2, float fy2) {
-    int x0 = (int)floorf(fx1), y0 = (int)floorf(fy1);
-    int x1 = (int)floorf(fx2), y1 = (int)floorf(fy2);
+static void draw_line(SDL_Renderer *r, float fx1, float fy1, float fx2, float fy2) {
+    int x0 = ifloor(fx1), y0 = ifloor(fy1);
+    int x1 = ifloor(fx2), y1 = ifloor(fy2);
     int dx = abs(x1 - x0), sx = x0 < x1 ? 1 : -1;
     int dy = -abs(y1 - y0), sy = y0 < y1 ? 1 : -1;
     int err = dx + dy;
@@ -459,7 +582,69 @@ bool SDL_RenderLine(SDL_Renderer *r, float fx1, float fy1, float fx2, float fy2)
         if (e2 >= dy) { err += dy; x0 += sx; }
         if (e2 <= dx) { err += dx; y0 += sy; }
     }
+}
+
+bool SDL_RenderLine(SDL_Renderer *r, float x1, float y1, float x2, float y2) {
+    op_t *o = op_new(r, OP_LINE);
+    if (!o) return draw_line(r, x1, y1, x2, y2), true;
+    o->dst = (SDL_FRect){x1, y1, x2, y2};
+    const int ax = ifloor(x1), ay = ifloor(y1), bx = ifloor(x2), by = ifloor(y2);
+    op_done(o, ax < bx ? ax : bx, ay < by ? ay : by, (ax > bx ? ax : bx) + 1, (ay > by ? ay : by) + 1);
     return true;
+}
+
+/* The map's 16x16 tiles: ground, roads, walls, trees and the fog's edges come
+ * from one sheet in PSRAM, where each row of each tile waits for the memory
+ * twice. The tiles on the screen are few kinds: they are kept in SRAM, as many
+ * as the board has room for (frank_tile_room), the least lately drawn going
+ * first. A sheet's tile is its number in rows of the sheet's width. */
+#define TILE 16
+#define TILES_MAX 56
+#define TILE_KINDS 1024
+static struct {
+    const uint8_t *sheet;
+    uint8_t (*px)[TILE * TILE];
+    int n;
+    const uint16_t *lut;           /* the sheet's colours, and a copy with the tiles */
+    uint16_t *colour;
+    bool solid[TILES_MAX];         /* no see-through pixel in it */
+    uint8_t slot[TILE_KINDS];      /* a kind's slot + 1 */
+    uint16_t kind[TILES_MAX];
+    uint32_t used[TILES_MAX], now;
+} tiles;
+
+void *frank_tile_room(int *n, int size);
+
+/* the tile's slot, its pixels there; -1: no room, or not one of the sheet's */
+static FSDL_HOT int tile_cached(const uint8_t *sheet, int w, int tx, int ty) {
+    const int kind = (ty / TILE) * (w / TILE) + tx / TILE;
+    if (kind >= TILE_KINDS || tiles.n < 0) return -1;
+    if (sheet != tiles.sheet) {
+        if (!tiles.n) {
+            tiles.n = TILES_MAX;
+            tiles.px = frank_tile_room(&tiles.n, TILE * TILE);
+            if (!tiles.px) return tiles.n = -1, -1;
+            tiles.n -= 2;                         /* the last two: the colours */
+            tiles.colour = (uint16_t *)tiles.px[tiles.n];
+        }
+        tiles.sheet = sheet;
+        memset(tiles.slot, 0, sizeof tiles.slot);
+        memset(tiles.used, 0, sizeof tiles.used);
+    }
+    tiles.now++;
+    int k = tiles.slot[kind];
+    if (k) return tiles.used[k - 1] = tiles.now, k - 1;
+    k = 0;
+    for (int i = 1; i < tiles.n; i++)
+        if (tiles.used[i] < tiles.used[k]) k = i;
+    if (tiles.used[k]) tiles.slot[tiles.kind[k]] = 0;
+    tiles.used[k] = tiles.now;
+    tiles.kind[k] = (uint16_t)kind;
+    tiles.slot[kind] = (uint8_t)(k + 1);
+    const uint8_t *s = sheet + ty * w + tx;
+    for (int y = 0; y < TILE; y++, s += w) memcpy(tiles.px[k] + y * TILE, s, TILE);
+    tiles.solid[k] = !memchr(tiles.px[k], 0, TILE * TILE);
+    return k;
 }
 
 SDL_Texture *SDL_CreateTexture(SDL_Renderer *r, SDL_PixelFormat f, SDL_TextureAccess a, int w, int h) {
@@ -475,7 +660,11 @@ SDL_Texture *SDL_CreateTexture(SDL_Renderer *r, SDL_PixelFormat f, SDL_TextureAc
     return t;
 }
 
+static void ops_flush(SDL_Renderer *r);
+
 void SDL_DestroyTexture(SDL_Texture *t) {
+    if (listing) ops_flush(&the_renderer);
+    nlast = -1;          /* its pixels may be another's at the same place */
     if (t) free(t->px565);
     free(t);
 }
@@ -483,17 +672,31 @@ void SDL_DestroyTexture(SDL_Texture *t) {
 bool SDL_UpdateTexture(SDL_Texture *t, const void *rect, const void *pixels, int pitch) {
     (void)rect; (void)pitch;
     t->px = (const uint8_t *)pixels;
+    /* the map's sheet: 16 tiles or more across, whole tiles, not cropped */
+    t->tiled = t->fmt == SDL_PIXELFORMAT_INDEX8 && t->w >= 256 && t->h >= 128 && t->w % TILE == 0;
+    if (t->px == tiles.sheet) tiles.sheet = NULL, tiles.lut = NULL;   /* its pixels may be others' now */
     if (t->fmt == SDL_PIXELFORMAT_RGBA32 && pixels) {
+        for (int i = 0; listing && i < nops; i++)
+            if (ops[i].t == t) ops_flush(&the_renderer), nlast = -1;    /* (not seen: its old picture is listed) */
         /* converted once here, not per texel at every draw */
         const uint8_t *q = (const uint8_t *)pixels;
         const int n = t->w * t->h;
         t->opaque = true;
         for (int i = 0; i < n && t->opaque; i++) t->opaque = q[i * 4 + 3] == 255;
         if (t->opaque && !t->px565) t->px565 = (uint16_t *)malloc((size_t)n * 2);
-        if (t->opaque && t->px565)
-            for (int i = 0; i < n; i++, q += 4) t->px565[i] = FRANK_RGB565(q[0], q[1], q[2]);
-        else
+        static uint32_t versions;
+        if (t->opaque && t->px565) {
+            uint16_t changed = 0;
+            for (int i = 0; i < n; i++, q += 4) {
+                const uint16_t c = FRANK_RGB565(q[0], q[1], q[2]);
+                changed |= c ^ t->px565[i];
+                t->px565[i] = c;
+            }
+            if (changed || !t->version) t->version = ++versions;
+        } else {
             t->opaque = false;
+            t->version = ++versions;
+        }
     }
     return true;
 }
@@ -522,6 +725,44 @@ static inline void put(uint16_t *p, uint16_t c, uint32_t a32) {
 static FSDL_HOT bool render_texture(SDL_Renderer *r, SDL_Texture *t, const SDL_FRect *src,
                                     const SDL_FRect *dst, SDL_FlipMode flip) {
     if (!t->px || t->alpha == 0) return true;
+
+    /* A whole tile of the map's sheet at its size, all of it in the window:
+     * most of what is drawn. */
+    if (t->tiled && t->alpha >= 252 && src && dst && flip == SDL_FLIP_NONE && src->w == TILE && src->h == TILE &&
+        dst->w == TILE && dst->h == TILE) {
+        const int tx = (int)src->x, ty = (int)src->y, x = edge(dst->x), y = edge(dst->y);
+        if (!((tx | ty) & (TILE - 1)) && src->x == (float)tx && src->y == (float)ty && tx >= 0 && ty >= 0 && tx < t->w &&
+            ty < t->h && x >= clip.x0 && y >= clip.y0 && x + TILE <= clip.x1 && y + TILE <= clip.y1) {
+            const int k = tile_cached(t->px, t->w, tx, ty);
+            if (k >= 0) {
+                if (tiles.lut != t->lut) memcpy(tiles.colour, tiles.lut = t->lut, 512);
+                const uint16_t *const L = tiles.colour;
+                const uint32_t *p = (const uint32_t *)tiles.px[k];
+                uint16_t *o = r->fb + y * W + x;
+                if (tiles.solid[k]) {
+                    for (int j = 0; j < TILE; j++, o += W)
+                        for (int i = 0; i < TILE; i += 4) {
+                            const uint32_t w = *p++;
+                            const uint32_t lo = L[w & 0xFFu] | (uint32_t)L[(w >> 8) & 0xFFu] << 16;
+                            const uint32_t hi = L[(w >> 16) & 0xFFu] | (uint32_t)L[w >> 24] << 16;
+                            memcpy(o + i, &lo, 4);
+                            memcpy(o + i + 2, &hi, 4);
+                        }
+                } else {
+                    for (int j = 0; j < TILE; j++, o += W)
+                        for (int i = 0; i < TILE; i += 4) {
+                            const uint32_t w = *p++;
+                            if (!w) continue;
+                            if (w & 0xFFu) o[i] = L[w & 0xFFu];
+                            if (w & 0xFF00u) o[i + 1] = L[(w >> 8) & 0xFFu];
+                            if (w & 0xFF0000u) o[i + 2] = L[(w >> 16) & 0xFFu];
+                            if (w >> 24) o[i + 3] = L[w >> 24];
+                        }
+                }
+                return true;
+            }
+        }
+    }
 
     /* Source rectangle in texel units. */
     const float div = (float)t->div;
@@ -555,12 +796,12 @@ static FSDL_HOT bool render_texture(SDL_Renderer *r, SDL_Texture *t, const SDL_F
     const int32_t stepy = (int32_t)(sh / dh * 65536.0f);
     const int32_t u0 = (int32_t)((sx + 0.5f * sw / dw) * 65536.0f);
     const int32_t v0 = (int32_t)((sy + 0.5f * sh / dh) * 65536.0f);
-    const int32_t srcx0 = (int32_t)floorf(sx), srcy0 = (int32_t)floorf(sy);
-    const int32_t srcx1 = (int32_t)ceilf(sx + sw), srcy1 = (int32_t)ceilf(sy + sh);
+    const int32_t srcx0 = ifloor(sx), srcy0 = ifloor(sy);
+    const int32_t srcx1 = iceil(sx + sw), srcy1 = iceil(sy + sh);
     const bool fx = flip & SDL_FLIP_HORIZONTAL, fy = flip & SDL_FLIP_VERTICAL;
 
-    int cx0 = x0 < 0 ? 0 : x0, cx1 = x1 > W ? W : x1;
-    int cy0 = y0 < 0 ? 0 : y0, cy1 = y1 > H ? H : y1;
+    int cx0 = x0 < clip.x0 ? clip.x0 : x0, cx1 = x1 > clip.x1 ? clip.x1 : x1;
+    int cy0 = y0 < clip.y0 ? clip.y0 : y0, cy1 = y1 > clip.y1 ? clip.y1 : y1;
     if (cx0 >= cx1 || cy0 >= cy1) return true;
 
     const uint32_t a32 = (t->alpha + 4u) >> 3;
@@ -599,11 +840,15 @@ static FSDL_HOT bool render_texture(SDL_Renderer *r, SDL_Texture *t, const SDL_F
         if (tx0 < 0) xa -= tx0;
         if (tx0 + (xb - cx0) > t->cw) xb = cx0 + t->cw - tx0;
         if (xa >= xb) return true;
-        const int cw = t->cw;
+        int cw = t->cw, sheet_x = 0, sheet_y = 0;
+        if (t->tiled && sw == TILE && sh == TILE && !(srcx0 % TILE) && !(srcy0 % TILE)) {
+            const int k = tile_cached(px, cw, srcx0, srcy0);
+            if (k >= 0) px = tiles.px[k], cw = TILE, sheet_x = srcx0, sheet_y = srcy0;
+        }
         for (int y = cy0; y < cy1; y++) {
             const int ty = ((v0 >> 16) + (y - y0)) - t->cy;
             if (ty < 0 || ty >= t->ch) continue;
-            const uint8_t *srow = px + ty * cw + tx0 - cx0;
+            const uint8_t *srow = px + (ty - sheet_y) * cw + tx0 - sheet_x - cx0;
             uint16_t *out = r->fb + y * W;
             if (t->fmt == SDL_PIXELFORMAT_INDEX8) {
                 if (a32 >= 32) {
@@ -618,6 +863,13 @@ static FSDL_HOT bool render_texture(SDL_Renderer *r, SDL_Texture *t, const SDL_F
                     for (; x + 4 <= xb; x += 4) {
                         const uint32_t w = *(const uint32_t *)(srow + x);
                         if (!w) continue;
+                        if (!((w - 0x01010101u) & ~w & 0x80808080u)) {   /* four of them opaque */
+                            const uint32_t lo = L[w & 0xFFu] | (uint32_t)L[(w >> 8) & 0xFFu] << 16;
+                            const uint32_t hi = L[(w >> 16) & 0xFFu] | (uint32_t)L[w >> 24] << 16;
+                            memcpy(out + x, &lo, 4);
+                            memcpy(out + x + 2, &hi, 4);
+                            continue;
+                        }
                         if (w & 0xFFu) out[x] = L[w & 0xFFu];
                         if (w & 0xFF00u) out[x + 1] = L[(w >> 8) & 0xFFu];
                         if (w & 0xFF0000u) out[x + 2] = L[(w >> 16) & 0xFFu];
@@ -697,12 +949,141 @@ static FSDL_HOT bool render_texture(SDL_Renderer *r, SDL_Texture *t, const SDL_F
     return true;
 }
 
+static bool texture_op(SDL_Renderer *r, SDL_Texture *t, const SDL_FRect *src, const SDL_FRect *dst, SDL_FlipMode flip) {
+    op_t *o = op_new(r, OP_TEXTURE);
+    if (!o) return render_texture(r, t, src, dst, flip);
+    if (!t->px || t->alpha == 0) return true;
+    o->c565 = 0, o->a = 0;
+    o->t = t;
+    o->px = t->px, o->version = t->version;
+    o->alpha = t->alpha, o->tint = t->tint, o->mr = t->mr, o->mg = t->mg, o->mb = t->mb;
+    o->cx = t->cx, o->cy = t->cy, o->cw = t->cw, o->ch = t->ch;
+    o->opaque = t->opaque;
+    o->flip = (uint8_t)flip;
+    o->outline = fsdl_font_outline;
+    if (src) o->src = *src, o->has_src = 1;
+    o->dst = dst ? *dst : (SDL_FRect){0, 0, (float)t->w, (float)t->h};
+    o->has_dst = 1;
+    /* (a pixel more all round: a font's rectangle is moved to whole texels) */
+    op_done(o, edge(o->dst.x) - 1, edge(o->dst.y) - 1, edge(o->dst.x + o->dst.w) + 2, edge(o->dst.y + o->dst.h) + 2);
+    return true;
+}
+
 bool SDL_RenderTexture(SDL_Renderer *r, SDL_Texture *t, const SDL_FRect *src, const SDL_FRect *dst) {
-    return render_texture(r, t, src, dst, SDL_FLIP_NONE);
+    return texture_op(r, t, src, dst, SDL_FLIP_NONE);
 }
 
 bool SDL_RenderTextureRotated(SDL_Renderer *r, SDL_Texture *t, const SDL_FRect *src, const SDL_FRect *dst,
                               double angle, const SDL_FPoint *center, SDL_FlipMode flip) {
     (void)angle; (void)center;   /* war1 only flips */
-    return render_texture(r, t, src, dst, flip);
+    return texture_op(r, t, src, dst, flip);
+}
+
+/* the listed operations that touch the clip, drawn */
+static void ops_draw(SDL_Renderer *r) {
+    const uint16_t c565 = r->c565;
+    const uint8_t a = r->a;
+    const bool outline = fsdl_font_outline;
+    const mark_t *m = marks[cur_marks];
+    for (int i = 0; i < nops; i++, m++) {
+        if (m->x0 >= clip.x1 || m->x1 <= clip.x0 || m->y0 >= clip.y1 || m->y1 <= clip.y0) continue;
+        const op_t *o = &ops[i];
+        r->c565 = o->c565;
+        r->a = o->a;
+        switch (o->kind) {
+        case OP_FILL: draw_fill(r, &o->dst); break;
+        case OP_FRAME: draw_frame(r, &o->dst); break;
+        case OP_LINE: draw_line(r, o->dst.x, o->dst.y, o->dst.w, o->dst.h); break;
+        default: {
+            SDL_Texture t = *o->t;     /* as it was when it was listed */
+            t.px = o->px;
+            t.alpha = o->alpha, t.tint = o->tint, t.mr = o->mr, t.mg = o->mg, t.mb = o->mb;
+            t.cx = o->cx, t.cy = o->cy, t.cw = o->cw, t.ch = o->ch;
+            t.opaque = o->opaque;
+            fsdl_font_outline = o->outline;
+            render_texture(r, &t, o->has_src ? &o->src : NULL, &o->dst, (SDL_FlipMode)o->flip);
+        }
+        }
+    }
+    r->c565 = c565;
+    r->a = a;
+    fsdl_font_outline = outline;
+}
+
+/* a piece of the panels again, on black */
+static void redraw(SDL_Renderer *r, int x0, int y0, int x1, int y1) {
+    if (x0 >= x1 || y0 >= y1) return;
+    clip_to(x0, y0, x1, y1);
+    const uint16_t c565 = r->c565;
+    const uint8_t a = r->a;
+    r->c565 = 0, r->a = 255;
+    fill_span(r, x0, x1, y0, y1);
+    r->c565 = c565, r->a = a;
+    ops_draw(r);
+}
+
+#define DIRTY 8
+static mark_t dirty[DIRTY];
+static int ndirty;
+
+static int area(const mark_t *m) { return (m->x1 - m->x0) * (m->y1 - m->y0); }
+static mark_t both(const mark_t *a, const mark_t *b) {
+    mark_t m = *a;
+    if (b->x0 < m.x0) m.x0 = b->x0;
+    if (b->y0 < m.y0) m.y0 = b->y0;
+    if (b->x1 > m.x1) m.x1 = b->x1;
+    if (b->y1 > m.y1) m.y1 = b->y1;
+    return m;
+}
+static void add_dirty(const mark_t *m) {
+    if (m->x0 >= m->x1 || m->y0 >= m->y1) return;
+    if (m->x0 >= window.x0 && m->y0 >= window.y0 && m->x1 <= window.x1 && m->y1 <= window.y1) return;   /* drawn anyway */
+    int best = -1, cost = 1 << 30;
+    for (int i = 0; i < ndirty; i++) {
+        const mark_t u = both(&dirty[i], m);
+        const int c = area(&u) - area(&dirty[i]) - area(m);
+        if (c < cost) cost = c, best = i;
+    }
+    if (best >= 0 && (cost <= 64 || ndirty == DIRTY)) dirty[best] = both(&dirty[best], m);
+    else dirty[ndirty++] = *m;
+}
+
+static void ops_flush(SDL_Renderer *r) {
+    listing = false;
+    const mark_t *now = marks[cur_marks], *old = marks[cur_marks ^ 1];
+    ndirty = 0;
+    if (nlast < 0) {
+        dirty[ndirty++] = (mark_t){0, 0, 0, W, H};
+    } else {
+        /* the two lists side by side, in their order */
+        int p = 0;
+        for (int i = 0; i < nops; i++) {
+            int q = p;
+            while (q < nlast && q < p + 24 && old[q].hash != now[i].hash) q++;
+            if (q < nlast && q < p + 24) {
+                while (p < q) add_dirty(&old[p++]);
+                p++;
+            } else {
+                add_dirty(&now[i]);
+            }
+        }
+        while (p < nlast) add_dirty(&old[p++]);
+    }
+    clip_to(window.x0, window.y0, window.x1, window.y1);
+    ops_draw(r);
+    for (int i = 0; i < ndirty; i++) {
+        const mark_t d = dirty[i];
+        const int my0 = d.y0 > window.y0 ? d.y0 : window.y0, my1 = d.y1 < window.y1 ? d.y1 : window.y1;
+        if (my0 >= my1 || d.x0 >= window.x1 || d.x1 <= window.x0) {     /* clear of the map's window */
+            redraw(r, d.x0, d.y0, d.x1, d.y1);
+            continue;
+        }
+        redraw(r, d.x0, d.y0, d.x1, d.y1 < window.y0 ? d.y1 : window.y0);
+        redraw(r, d.x0, d.y0 > window.y1 ? d.y0 : window.y1, d.x1, d.y1);
+        redraw(r, d.x0, my0, d.x1 < window.x0 ? d.x1 : window.x0, my1);
+        redraw(r, d.x0 > window.x1 ? d.x0 : window.x1, my0, d.x1, my1);
+    }
+    clip_to(0, 0, W, H);
+    cur_marks ^= 1;
+    nlast = nops;
 }

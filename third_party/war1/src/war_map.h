@@ -39,9 +39,17 @@
 
 struct _WarMapTile
 {
+#ifdef WAR_FRANK
+    // frank: a word, not three: the map's tiles are in PSRAM, 48 KB of them
+    // went through the cache at every update of the fog
+    WarMapTileState state : 8;
+    WarFogPieceType type : 8;
+    WarFogBoundaryType boundary : 8;
+#else
     WarMapTileState state;
     WarFogPieceType type;
     WarFogBoundaryType boundary;
+#endif
 };
 
 struct _WarUpgrade

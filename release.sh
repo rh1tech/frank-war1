@@ -1,27 +1,17 @@
 #!/bin/bash
 #
-# frank-war1 — Warcraft: Orcs & Humans for RP2350
+# release.sh - Build release variants of frank-war1
 #
-# Copyright (c) 2026 Mikhail Matveev <xtreme@rh1.tech>
-# https://github.com/rh1tech/frank-war1
-# SPDX-License-Identifier: GPL-2.0-or-later
+# Creates UF2 files for every frank-sdk board with a picture (M1 M2 NA NB FZ FN
+# Z0 OP TW AF OL PB), each output it has (HDMI, plain DVI on the same image
+# while the sound is not on HDMI; VGA on M1/M2/PC, both back-ends on M2/PC;
+# composite on M2; the one-pin composite on PB).
 #
-# release.sh — build the release firmware (after frank-blood's).
-#
-# Usage: ./release.sh [VERSION] [--publish]
-#   VERSION    e.g. "1.00"; asked for when omitted (default: the next minor)
-#   --publish  also tag vVERSION, push the tag and create a GitHub release
-#              with the UF2s (gh CLI); without it the files stay in release/.
-#              The notes' "What's new" comes from release/whatsnew_A_BB.md
-#              (Markdown), which --publish requires.
-#
-# Output: release/core2_frank-war1_A_BB.uf2 (FRANK Core 2, the master chip)
-#         release/m2_frank-war1_A_BB.uf2    (Murmulator / FRANK M2)
-# Both: 504 MHz CPU, flash 100.8 MHz; PSRAM 133 MHz (Core 2) or 168 MHz (M2);
-# the native USB is the keyboard/mouse/gamepad host, the console UART0; the
-# sound output (HDMI or I2S) is chosen in the settings window (F12).
-# No game data is included: the player copies DATA.WAR to /war1 on the SD
-# card.
+# Output format (frank-neogeo's): <board>_frank-war1_A_BB.uf2 for HDMI,
+# every board's default; <board>_frank-war1-<output>_A_BB.uf2 for the
+# others (vga, vgapio, composite, cvbs)
+#   A  = Major version
+#   BB = Minor version (zero-padded)
 #
 
 set -e
@@ -29,38 +19,25 @@ set -e
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$SCRIPT_DIR"
 
+# Colors
 RED='\033[0;31m'
 GREEN='\033[0;32m'
 YELLOW='\033[1;33m'
 CYAN='\033[0;36m'
-NC='\033[0m'
+NC='\033[0m' # No Color
 
-# Build matrix: "FRANK_BOARD:prefix"
-BUILD_MATRIX=(
-    "CORE2:core2_"
-    "M2:m2_"
-)
-
-PUBLISH=0
-ARGS=()
-for a in "$@"; do
-    case "$a" in
-        --publish) PUBLISH=1 ;;
-        *) ARGS+=("$a") ;;
-    esac
-done
-
-if [ -z "$PICO_SDK_PATH" ] || [ ! -f "$PICO_SDK_PATH/pico_sdk_init.cmake" ]; then
-    export PICO_SDK_PATH="$HOME/pico/pico-sdk"
-fi
-
+# Version file
 VERSION_FILE="version.txt"
+
+# Read last version or initialize
 if [[ -f "$VERSION_FILE" ]]; then
     read -r LAST_MAJOR LAST_MINOR < "$VERSION_FILE"
 else
     LAST_MAJOR=1
     LAST_MINOR=0
 fi
+
+# Calculate next version (for default suggestion)
 NEXT_MINOR=$((LAST_MINOR + 1))
 NEXT_MAJOR=$LAST_MAJOR
 if [[ $NEXT_MINOR -ge 100 ]]; then
@@ -68,107 +45,115 @@ if [[ $NEXT_MINOR -ge 100 ]]; then
     NEXT_MINOR=0
 fi
 
+# Version input: from command line arg or interactive prompt
 echo ""
-echo -e "${CYAN}frank-war1 release builder${NC}"
+echo -e "${CYAN}┌─────────────────────────────────────────────────────────────────┐${NC}"
+echo -e "${CYAN}│                    frank-war1 Release Builder                   │${NC}"
+echo -e "${CYAN}└─────────────────────────────────────────────────────────────────┘${NC}"
+echo ""
 echo -e "Last version: ${YELLOW}${LAST_MAJOR}.$(printf '%02d' $LAST_MINOR)${NC}"
-echo -e "Variants:     ${CYAN}${#BUILD_MATRIX[@]}${NC} (Core 2, M2)"
 echo ""
 
 DEFAULT_VERSION="${NEXT_MAJOR}.$(printf '%02d' $NEXT_MINOR)"
-if [[ ${#ARGS[@]} -gt 0 ]]; then
-    INPUT_VERSION="${ARGS[0]}"
-    echo -e "Version (from command line): ${CYAN}${INPUT_VERSION}${NC}"
+if [[ -n "$1" ]]; then
+    INPUT_VERSION="$1"
+    echo -e "Version from command line: ${GREEN}${INPUT_VERSION}${NC}"
 else
     read -p "Enter version [default: $DEFAULT_VERSION]: " INPUT_VERSION
     INPUT_VERSION=${INPUT_VERSION:-$DEFAULT_VERSION}
 fi
 
+# Parse version (handle both "1.00" and "1 00" formats)
 if [[ "$INPUT_VERSION" == *"."* ]]; then
     MAJOR="${INPUT_VERSION%%.*}"
     MINOR="${INPUT_VERSION##*.}"
 else
     read -r MAJOR MINOR <<< "$INPUT_VERSION"
 fi
+
+# Remove leading zeros for arithmetic, then re-pad
 MINOR=$((10#$MINOR))
 MAJOR=$((10#$MAJOR))
-if [[ $MAJOR -lt 0 || $MINOR -lt 0 || $MINOR -ge 100 ]]; then
-    echo -e "${RED}Error: bad version ${INPUT_VERSION}${NC}"
+
+# Validate
+if [[ $MAJOR -lt 1 ]]; then
+    echo -e "${RED}Error: Major version must be >= 1${NC}"
+    exit 1
+fi
+if [[ $MINOR -lt 0 || $MINOR -ge 100 ]]; then
+    echo -e "${RED}Error: Minor version must be 0-99${NC}"
     exit 1
 fi
 
+# Format version string
 VERSION="${MAJOR}_$(printf '%02d' $MINOR)"
-VERSION_DOT="${MAJOR}.$(printf '%02d' $MINOR)"
-echo -e "${GREEN}Building release version: ${VERSION_DOT}${NC}"
+echo ""
+echo -e "${GREEN}Building release version: ${MAJOR}.$(printf '%02d' $MINOR)${NC}"
+
+# Save new version
 echo "$MAJOR $MINOR" > "$VERSION_FILE"
 
+# Create release directory
 RELEASE_DIR="$SCRIPT_DIR/release"
 mkdir -p "$RELEASE_DIR"
-BUILD_DIR="$SCRIPT_DIR/build/release"
 
-SUCCEEDED=()
-FAILED=()
-for ENTRY in "${BUILD_MATRIX[@]}"; do
-    IFS=':' read -r BOARD PREFIX <<< "$ENTRY"
-    OUTPUT_NAME="${PREFIX}frank-war1_${VERSION}.uf2"
-    echo ""
-    echo -e "${CYAN}Building: $OUTPUT_NAME${NC}"
-    rm -rf "$BUILD_DIR"
-    mkdir -p "$BUILD_DIR"
-    if cmake -S master -B "$BUILD_DIR" -G Ninja -DCMAKE_BUILD_TYPE=Release \
-            -DFRANK_BOARD="$BOARD" -DUSB_HID=ON > "$BUILD_DIR/../release-cmake.log" 2>&1 &&
-       cmake --build "$BUILD_DIR" > "$BUILD_DIR/../release-build.log" 2>&1 &&
-       [[ -f "$BUILD_DIR/frank-war1.uf2" ]]; then
-        cp "$BUILD_DIR/frank-war1.uf2" "$RELEASE_DIR/$OUTPUT_NAME"
-        echo -e "  ${GREEN}ok${NC} -> release/$OUTPUT_NAME"
-        SUCCEEDED+=("$OUTPUT_NAME")
-    else
-        echo -e "  ${RED}failed${NC} (see build/release-*.log)"
-        FAILED+=("$BOARD")
-    fi
-done
-[[ ${#FAILED[@]} -eq 0 ]] && rm -rf "$BUILD_DIR"
+# Build configurations: "BOARD OUTPUT [BACKEND]". One image each: it starts
+# at the safe clocks (378 / 66 / 66 MHz; PIO HDMI and composite 504) and runs
+# at the settings' (504 / 126 / 126 by default). VGA: hstx (DispHSTX,
+# GPIO12-19) and pio (any pins). No DVI images (the HDMI image is DVI while
+# the sound is not on HDMI). The UKTailwind (TW) is left out: frank-sdk marks
+# it unstable.
+CONFIGS=()
+for b in M1 M2 NA NB FZ FN Z0 OP AF OL C2; do CONFIGS+=("$b hdmi"); done
+CONFIGS+=("M2 vga hstx" "M2 vga pio" "OP vga hstx" "OP vga pio" "M1 vga pio" "M2 composite" "PB cvbs")
+
+BUILD=build/release              # (build/host is the desktop build, with its own things)
+BUILD_COUNT=0
+FAILED=0
+TOTAL_BUILDS=${#CONFIGS[@]}
 
 echo ""
-for FNAME in "${SUCCEEDED[@]}"; do
-    ls -la "$RELEASE_DIR/$FNAME" | awk '{printf "  %-40s (%s bytes)\n", $9, $5}'
-done
-echo -e "Version: ${CYAN}${VERSION_DOT}${NC}"
-if [[ ${#FAILED[@]} -gt 0 ]]; then
-    echo -e "${RED}${#FAILED[@]} variant(s) failed${NC}"
-    exit 1
-fi
+echo -e "${YELLOW}Building $TOTAL_BUILDS firmware variants...${NC}"
+echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
 
-if [[ $PUBLISH -eq 1 ]]; then
-    TAG="v${VERSION_DOT}"
-    NOTES="$RELEASE_DIR/notes_${VERSION}.md"
-    WHATSNEW="$RELEASE_DIR/whatsnew_${VERSION}.md"
-    if [[ ! -s "$WHATSNEW" ]]; then
-        echo -e "${RED}Error: write ${WHATSNEW} (What's new) first${NC}"
-        exit 1
+for config in "${CONFIGS[@]}"; do
+    read -r BOARD OUT BACKEND <<< "$config"
+    BUILD_COUNT=$((BUILD_COUNT + 1))
+    EXTRA=()
+    [[ -n "$BACKEND" ]] && EXTRA=(-DFRANK_VGA_BACKEND="$BACKEND")
+
+    echo ""
+    echo -e "${CYAN}[$BUILD_COUNT/$TOTAL_BUILDS] $BOARD $OUT $BACKEND${NC}"
+
+    rm -rf "$BUILD"
+    if cmake -S . -B "$BUILD" -DFRANK_BOARD="$BOARD" -DFRANK_VIDEO_OUT="$OUT" \
+            "${EXTRA[@]}" -DCMAKE_BUILD_TYPE=Release > /dev/null 2>&1 && cmake --build "$BUILD" -j8 > /dev/null 2>&1; then
+        # build/<board>_war1_<output>.uf2 -> <board>_frank-war1[-<output>]_<version>.uf2
+        UF2=$(ls "$BUILD"/*_war1_*.uf2 | head -1)
+        NAME=$(basename "$UF2" .uf2)
+        B=${NAME%%_war1_*}
+        O=${NAME##*_war1_}
+        SUFFIX=""
+        [[ "$O" != hdmi ]] && SUFFIX="-$O"
+        OUTPUT_NAME="${B}_frank-war1${SUFFIX}_${VERSION}.uf2"
+        cp "$UF2" "$RELEASE_DIR/$OUTPUT_NAME"
+        echo -e "  ${GREEN}✓ Success${NC} → release/$OUTPUT_NAME"
+    else
+        echo -e "  ${RED}✗ Build failed${NC}"
+        FAILED=$((FAILED + 1))
     fi
-    cat > "$NOTES" <<NOTES_EOF
-Warcraft: Orcs & Humans (Blizzard, 1994) for the FRANK Core 2 and the Murmulator / FRANK M2 (RP2350, 8 MB PSRAM, HDMI, USB keyboard and mouse). The engine is war1, an open-source reimplementation in C, with a computer opponent that plays like the original's.
+done
 
-**What's new in ${VERSION_DOT}**
+# Clean up
+rm -rf "$BUILD"
 
-$(cat "$WHATSNEW")
-
-**Install**
-
-1. Pick the firmware for your board: \`${SUCCEEDED[0]}\` (FRANK Core 2, flash the master chip)
-   or \`${SUCCEEDED[1]}\` (M2). Hold BOOTSEL, plug the board in and copy it to the RP2350
-   drive (or \`picotool load -f FILE.uf2\`).
-2. Copy \`DATA.WAR\` from Warcraft: Orcs & Humans for DOS (retail or the shareware demo) to
-   \`/war1/DATA.WAR\` on the SD card (FAT32 or exFAT).
-3. Start the board. F12 opens the settings: sound over HDMI or from the I2S DAC, volume,
-   sound effects, music, mouse speed (kept in \`/war1/frank.cfg\`).
-
-No game data is included.
-NOTES_EOF
-    git add "$VERSION_FILE"
-    git commit -m "Release ${VERSION_DOT}" -- "$VERSION_FILE" || true
-    git tag -a "$TAG" -m "frank-war1 ${VERSION_DOT}"
-    git push origin HEAD "$TAG"
-    gh release create "$TAG" "${SUCCEEDED[@]/#/$RELEASE_DIR/}" --title "frank-war1 ${VERSION_DOT}" --notes-file "$NOTES"
-    echo -e "${GREEN}Published ${TAG}${NC}"
-fi
+echo ""
+echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+if [[ $FAILED -gt 0 ]]; then echo -e "${RED}$FAILED variant(s) failed${NC}"; exit 1; fi
+echo -e "${GREEN}Release build complete!${NC}"
+echo ""
+echo "Release files in: $RELEASE_DIR/"
+echo ""
+ls -la "$RELEASE_DIR"/*_frank-war1*_${VERSION}.uf2 2>/dev/null | awk '{print "  " $9 " (" $5 " bytes)"}'
+echo ""
+echo -e "Version: ${CYAN}${MAJOR}.$(printf '%02d' $MINOR)${NC}"

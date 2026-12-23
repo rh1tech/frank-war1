@@ -519,6 +519,9 @@ struct _WarEntityManager
     WarEntity entities[MAX_ENTITIES_COUNT];
     s32 entityCount;
     s32 nextEntityId; // monotonic; replaces staticEntityId
+#ifdef WAR_FRANK
+    u32 used[MAX_ENTITIES_COUNT / 32];   // frank: a bit for each slot with an id (we_nextUsed)
+#endif
 
     // --- Secondary indices (kept for O(1) typed queries) ---
     WarEntityMap   entitiesByType; // WarEntityType  -> WarEntityList*
@@ -559,6 +562,21 @@ struct _WarEntityManager
     WarPoisonCloudStorage  poisonClouds;
     WarSightStorage        sights;
 };
+
+#ifdef WAR_FRANK
+// frank: the first slot from i on that has an entity, MAX_ENTITIES_COUNT when
+// none has: the loops over the pool read a bit, not each empty slot
+static inline s32 we_nextUsed(const WarEntityManager* manager, s32 i)
+{
+    while (i < MAX_ENTITIES_COUNT)
+    {
+        const u32 bits = manager->used[i >> 5] >> (i & 31);
+        if (bits) return i + __builtin_ctz(bits);
+        i = (i | 31) + 1;
+    }
+    return MAX_ENTITIES_COUNT;
+}
+#endif
 
 bool we_isComponentEnabled(WarContext* context, WarEntity* entity, WarComponentType componentType);
 void we_setComponentEnabled(WarContext* context, WarEntity* entity, WarComponentType componentType, bool enabled);

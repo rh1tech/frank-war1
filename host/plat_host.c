@@ -314,8 +314,7 @@ uint16_t *plat_present(void) {
     if (rec && frame_no % 60 == 0)
         fprintf(rec, "%llu hash %08x\n", (unsigned long long)frame_no, war_stateHash(war_context));
     run_script(shown);
-    back ^= 1;
-    return frames[back];
+    return frames[back];         /* the same one, as on the boards: it keeps what was drawn */
 }
 
 /* Headless: time only passes while the game waits for its frame deadline,
@@ -460,3 +459,6 @@ int main(int argc, char **argv) {
 void plat_midi_event(uint8_t status, uint8_t a, uint8_t b) { (void)status; (void)a; (void)b; }
 void plat_midi_reset(void) {}
 void plat_midi_advance(int samples) { (void)samples; }
+
+/* SRAM for the map's tiles (port/fsdl.c): any memory here */
+void *frank_tile_room(int *n, int size) { return malloc((size_t)(*n * size)); }

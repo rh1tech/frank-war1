@@ -31,6 +31,10 @@ static inline s32 wrng_draw(const char* who)
 // WAR_RNGSEED (hex) to play the same game as a reference run.
 static inline void wrng_levelSeed(u32 fallback)
 {
+    // the tick from 0 too (a script's tick is checked against it), as for a
+    // level that starts the game: the next level of a campaign was left the
+    // last level's
+    wrng_tick = 0;
 #ifndef FRANK_BOARD
     const char* s = getenv("WAR_RNGSEED");
     if (s) { wrng_seed = (u32)strtoul(s, NULL, 16); return; }

@@ -7,7 +7,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 OUT=build/host
 mkdir -p "$OUT"
-# Same budget as the board (master/game.cmake): PSRAM heap minus libc's share.
+# Same budget as the board (frank-sdk's heap): PSRAM heap minus libc's share.
 BUDGET="-DWAR_PERM_SIZE=${WAR_PERM_SIZE:-6815744} -DWAR_FRAME_SIZE=${WAR_FRAME_SIZE:-262144} -DWAR_AUDIO_SIZE=${WAR_AUDIO_SIZE:-393216}"
 CFLAGS="-std=c11 -g -O${OPT:-1} -ffp-contract=off -Wall -Wno-unused-function -Wno-unused-variable -Wno-unused-but-set-variable ${SAN:-}"
 SDL_CFLAGS=$(pkg-config --cflags sdl3)

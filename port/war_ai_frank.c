@@ -444,7 +444,7 @@ WarEntity* wai_homeHall(WarContext* context, WarEntity* worker)
     WarEntityManager* manager = we_getEntityManager(context);
     WarEntity* best = NULL;
     s32 bestDst = INT32_MAX;
-    for (s32 i = 1; i < MAX_ENTITIES_COUNT; i++)
+    for (s32 i = we_nextUsed(manager, 1); i < MAX_ENTITIES_COUNT; i = we_nextUsed(manager, i + 1))
     {
         WarEntity* e = &manager->entities[i];
         if (!e->id || e->type != WAR_ENTITY_TYPE_UNIT || !wai_alive(context, e)) continue;
@@ -470,7 +470,7 @@ static void wai_reaimFor(WarContext* context, s32 self, s32* tx, s32* ty)
     // 4x4 zones of 16x16 tiles, scored by the enemy's presence
     s32 score[16] = {0};
     WarEntityManager* slots = we_getEntityManager(context);   // (slot order, as the original)
-    for (s32 i = 1; i < MAX_ENTITIES_COUNT; i++)
+    for (s32 i = we_nextUsed(slots, 1); i < MAX_ENTITIES_COUNT; i = we_nextUsed(slots, i + 1))
     {
         WarEntity* e = &slots->entities[i];
         if (!e->id || !wu_isUnit(e)) continue;
@@ -1396,7 +1396,7 @@ static bool wai_spellKnown(WarContext* context, s32 group)
 static WarEntity* wai_woundedFriend(WarContext* context, WarUnitComponent* caster, s32 cx, s32 cy, s32 radius)
 {
     WarEntityManager* slots = we_getEntityManager(context);   // (slot order, as the original)
-    for (s32 i = 1; i < MAX_ENTITIES_COUNT; i++)
+    for (s32 i = we_nextUsed(slots, 1); i < MAX_ENTITIES_COUNT; i = we_nextUsed(slots, i + 1))
     {
         WarEntity* e = &slots->entities[i];
         if (!e->id || !wu_isUnit(e)) continue;
@@ -1441,7 +1441,7 @@ static WarEntity* wai_scanBox(WarContext* context, WarEntity* caster, s32 x, s32
     WarEntity* chosen = NULL;
     s32 chosenKey = INT32_MAX, chosenScore = -1;
     WarEntityManager* manager = we_getEntityManager(context);
-    for (s32 i = 1; i < MAX_ENTITIES_COUNT; i++)
+    for (s32 i = we_nextUsed(manager, 1); i < MAX_ENTITIES_COUNT; i = we_nextUsed(manager, i + 1))
     {
         WarEntity* e = &manager->entities[i];
         if (!e->id || !wu_isUnit(e) || !wai_alive(context, e)) continue;
@@ -1894,7 +1894,9 @@ static void wai_rescue(WarContext* context)
 {
     if (!wai->lv || wai->lv->alliance[4] != 2) return;
     WarEntityManager* slots = we_getEntityManager(context);   // (slot order, as the original)
-    for (s32 i = 1; i < MAX_ENTITIES_COUNT; i++)
+    static u16 units[MAX_ENTITIES_COUNT];   // the units' slots, listed when the first captive is met
+    s32 unitCount = 0;
+    for (s32 i = we_nextUsed(slots, 1); i < MAX_ENTITIES_COUNT; i = we_nextUsed(slots, i + 1))
     {
         WarEntity* n = &slots->entities[i];
         if (!n->id || !wu_isUnit(n)) continue;
@@ -1903,10 +1905,12 @@ static void wai_rescue(WarContext* context)
         if (!nu || nu->player != 4 || wai_isBuildingType(nu->type) || !wai_hasStats(nu->type)) continue;
         WarAIUnit* ninfo = wai_unitInfo(context, n);
         if (!ninfo || ninfo->id != n->id) continue;   // (not set up yet: its 5 hit points come first)
-        for (s32 j = 1; j < MAX_ENTITIES_COUNT; j++)
+        if (!unitCount)
+            for (s32 j = we_nextUsed(slots, 1); j < MAX_ENTITIES_COUNT; j = we_nextUsed(slots, j + 1))
+                if (wu_isUnit(&slots->entities[j])) units[unitCount++] = (u16)j;
+        for (s32 k = 0; k < unitCount; k++)
         {
-            WarEntity* h = &slots->entities[j];
-            if (!h->id || !wu_isUnit(h)) continue;
+            WarEntity* h = &slots->entities[units[k]];
             if (!wai_alive(context, h)) continue;
             WarUnitComponent* hu = we_getUnitComponent(context, h);
             if (!hu || hu->player != 0 || wai_isBuildingType(hu->type)) continue;
@@ -2396,8 +2400,8 @@ void wai_updateAIPlayers(WarContext* context)
             context->map->result = result;
 #ifndef FRANK_BOARD
             if (getenv("WAR_AILOG"))
-                logInfo("campaign result: %s at tick %u", result == WAR_LEVEL_RESULT_WIN ? "win" : "lose", wrng_tick);
 #endif
+                logInfo("campaign result: %s at tick %u", result == WAR_LEVEL_RESULT_WIN ? "win" : "lose", wrng_tick);
             break;
         }
 #ifndef FRANK_BOARD
@@ -2734,7 +2738,7 @@ static void wai_agCommand(WarContext* context, const char* cmd)
         // the entity pool by entity type (units by state too), to stderr
         WarEntityManager* m = we_getEntityManager(context);
         s32 byType[WAR_ENTITY_TYPE_COUNT] = {0}, total = 0, dead = 0, corpses = 0;
-        for (s32 i = 1; i < MAX_ENTITIES_COUNT; i++)
+        for (s32 i = we_nextUsed(m, 1); i < MAX_ENTITIES_COUNT; i = we_nextUsed(m, i + 1))
         {
             WarEntity* e = &m->entities[i];
             if (!e->id) continue;

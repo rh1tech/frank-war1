@@ -2999,10 +2999,23 @@ void updateFoW(WarContext* context)
     {
         WarMapTile* tile = &map->tiles[i];
 
+#ifdef WAR_FRANK
+        // frank: written only where it changes
+        WarMapTile t = *tile;
+        if (t.type != WAR_FOG_PIECE_NONE || t.boundary != WAR_FOG_BOUNDARY_NONE || t.state == MAP_TILE_STATE_VISIBLE)
+        {
+            t.type = WAR_FOG_PIECE_NONE;
+            t.boundary = WAR_FOG_BOUNDARY_NONE;
+            if (t.state == MAP_TILE_STATE_VISIBLE)
+                t.state = MAP_TILE_STATE_FOG;
+            *tile = t;
+        }
+#else
         tile->type = WAR_FOG_PIECE_NONE;
         tile->boundary = WAR_FOG_BOUNDARY_NONE;
         if (tile->state == MAP_TILE_STATE_VISIBLE)
             tile->state = MAP_TILE_STATE_FOG;
+#endif
     }
 
     // the Holy Sight and Dark Vision spells are the first entities that change FoW
@@ -3122,6 +3135,55 @@ void determineFoWTypes(WarContext* context)
         return;
     }
 
+#ifdef WAR_FRANK
+    // frank: the same result from a copy of the states (0 all round the map):
+    // most tiles are among eight of their own kind and get nothing. updateFoW
+    // has just cleared every tile's type and boundary.
+    enum { PITCH = MAP_TILES_WIDTH + 2 };
+    u8 states[(MAP_TILES_HEIGHT + 2) * PITCH];
+    memset(states, 0, sizeof(states));
+    for (s32 y = 0; y < MAP_TILES_HEIGHT; y++)
+        for (s32 x = 0; x < MAP_TILES_WIDTH; x++)
+            states[(y + 1) * PITCH + x + 1] = (u8)map->tiles[y * MAP_TILES_WIDTH + x].state;
+
+    static const s8 around[8] = { -PITCH - 1, -PITCH, -PITCH + 1, 1, PITCH + 1, PITCH, PITCH - 1, -1 };
+    for (s32 y = 0; y < MAP_TILES_HEIGHT; y++)
+    {
+        const u8* p = &states[(y + 1) * PITCH];   // (the column before the first)
+        u32 before = 0, here = (u32)p[1 - PITCH] | (u32)p[1] << 8 | (u32)p[1 + PITCH] << 16;
+        for (s32 x = 0; x < MAP_TILES_WIDTH; x++)
+        {
+            p++;
+            const u32 after = (u32)p[1 - PITCH] | (u32)p[1] << 8 | (u32)p[1 + PITCH] << 16;
+            const u32 state = *p;
+            const bool alone = before == here && here == after && here == state * 0x010101u;
+            before = here;
+            here = after;
+            if (alone) continue;
+
+            s32 index = 0, unknownCount = 0, fogCount = 0;
+            for (s32 d = 0; d < 8; d++)
+            {
+                const u8 n = p[around[d]];
+                if (!n) continue;
+                if (n == MAP_TILE_STATE_VISIBLE || (n == MAP_TILE_STATE_FOG && state != MAP_TILE_STATE_VISIBLE)) index |= 1 << d;
+                else if (n == MAP_TILE_STATE_FOG) fogCount++;
+                else unknownCount++;
+            }
+            WarMapTile* tile = &map->tiles[y * MAP_TILES_WIDTH + x];
+            if (state == MAP_TILE_STATE_VISIBLE || state == MAP_TILE_STATE_FOG)
+            {
+                if (index != 0xFF) tile->type = fogTileTypeMap[index];
+                if (fogCount > 0) tile->boundary = WAR_FOG_BOUNDARY_FOG;
+                else if (unknownCount > 0) tile->boundary = WAR_FOG_BOUNDARY_UNKOWN;
+            }
+            else if (index == 0xFF)
+            {
+                tile->type = fogTileTypeMap[index];
+            }
+        }
+    }
+#else
     const s32 dirC = 8;
     const s32 dirX[] = { -1,  0,  1, 1, 1, 0, -1, -1 };
     const s32 dirY[] = { -1, -1, -1, 0, 1, 1,  1,  0 };
@@ -3229,6 +3291,7 @@ void determineFoWTypes(WarContext* context)
             }
         }
     }
+#endif
 
     TracyCZoneEnd(ctx);
 }
@@ -4168,7 +4231,14 @@ void wmap_renderMap(WarContext *context)
 
     updateMapCursor(context);
 
+#ifdef WAR_FRANK
+    const rect window = context->map->ui.mapPanel;
+    FRANK_MapWindow(context->renderer, (s32)window.x, (s32)window.y, (s32)window.width, (s32)window.height);
+#endif
     renderMapPanel(context);
+#ifdef WAR_FRANK
+    FRANK_PanelsBegin(context->renderer);
+#endif
     wmui_renderMapUI(context);
 
     TracyCZoneEnd(ctx);

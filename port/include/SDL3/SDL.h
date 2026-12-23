@@ -199,6 +199,10 @@ bool SDL_RenderTextureRotated(SDL_Renderer *r, SDL_Texture *t, const SDL_FRect *
 /* frank extensions: an 8-bit texture's RGB565 palette (index 0 is
  * transparent), and a texture whose source coordinates are `div` times its
  * pixels (the font atlases: war1 measures glyphs in 8x atlas units). */
+/* fsdl.c, "the panels kept": the map from here, inside this window; its panels
+ * from here to the end of the frame */
+void FRANK_MapWindow(SDL_Renderer *r, int x, int y, int w, int h);
+void FRANK_PanelsBegin(SDL_Renderer *r);
 void FRANK_SetTextureLut(SDL_Texture *t, const uint16_t *lut);
 void FRANK_SetTextureSourceDiv(SDL_Texture *t, int div);
 /* Crop: the pixels passed to SDL_UpdateTexture cover only (x, y, w, h) of
