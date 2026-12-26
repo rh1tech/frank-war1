@@ -8,7 +8,7 @@ Warcraft: Orcs & Humans for the Raspberry Pi Pico 2 (RP2350), with HDMI, VGA or 
 
 The engine is [war1](https://github.com/acoto87/war1), an open-source reimplementation in C. The port adds the platform for the boards and a computer opponent that behaves like the original game's (WAR.EXE "FLOPPY VERSION 1.20"): same decisions, same order of work, same random draws. [docs/ai.md](docs/ai.md) describes it in detail.
 
-No Blizzard code or data is in this repository. You need your own copy of the game's `DATA.WAR`.
+The game's files are not in this repository. The computer player was worked out from a decompilation of the game, and some of its small number tables have the original's values (see *Credits*). You need your own copy of the game's `DATA.WAR`.
 
 ## Screenshots
 
@@ -207,8 +207,9 @@ The original computer player was worked out from a decompilation of WAR.EXE
 1.20 made with **warcraft1-rebirth**'s tools, and checked against the community's
 **[Insider's Guide](https://www.blizzardarchive.com/pub/Misc/INSIDE.PDF)** and
 **[war1gus](https://github.com/Wargus/war1gus)**'s campaign scripts.
-`docs/ai.md` describes the behaviour in our own words; no code or data from
-the game is copied.
+`docs/ai.md` describes the behaviour in our own words, and the code is our own;
+some small tables in `port/` (target priorities, attack ranges and the like)
+have the original's values.
 
 The campaign strategies behind the replays drew on the mission walkthroughs at
 [warcraftone.blogspot.com](https://warcraftone.blogspot.com/),

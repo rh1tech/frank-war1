@@ -5,8 +5,9 @@ decompilation of WarCraft: Orcs & Humans "FLOPPY VERSION 1.20" (WAR.EXE,
 sha256 c9254c34…) with warcraft1-rebirth's tools, read instruction by
 instruction and checked by tracing a running game. This is a description of
 behaviour in our own words, for reimplementing it in war1
-(`third_party/war1/src/war_ai.c`). No code or data from the game is copied
-here; addresses are given only so the analysis can be re-checked.
+(`third_party/war1/src/war_ai.c`). No code from the game is copied
+here; some values from its tables are given, and addresses, so the analysis
+can be re-checked.
 
 Supporting sources: the community "Insider's Guide" (blizzardarchive,
 section 1.6), which describes the same behaviour from play, and war1gus's
