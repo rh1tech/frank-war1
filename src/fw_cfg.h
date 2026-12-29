@@ -22,6 +22,7 @@ typedef struct {
     int fx_volume, music_volume;   /* 0..10 */
     int mouse;              /* the mouse's speed, 1..10 */
     int left_handed;        /* the mouse's buttons swapped */
+    int mouse_invert;       /* up and down turned over from what frank-sdk gives (up +): 1, the pointer follows the hand */
     int keyboard;           /* layout: 0 US, 1 UK, 2 German, 3 French */
     int pad_speed;          /* the pads' pointer, 1..10 */
     int dead_zone;          /* the sticks', percent */

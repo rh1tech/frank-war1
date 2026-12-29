@@ -149,6 +149,7 @@ static const si_item_t sound[] = {
 
 static const si_item_t controls[] = {
     {"Mouse speed", SI_INT, 0, 10, .var = &fw_cfg.mouse, .help = "How far the game's pointer goes. 5 is the usual."},
+    {"Invert up/down", SI_BOOL, .var = &fw_cfg.mouse_invert, .help = "On: the pointer follows the hand. Off: for a mouse that goes the wrong way."},
     {"Left-handed", SI_BOOL, .var = &fw_cfg.left_handed, .help = "The mouse's left and right buttons swapped, in the game."},
     {"Keyboard layout", SI_RADIO, 0, 3, layout_opts, .var = &fw_cfg.keyboard,
      .help = "Where the letters are: the game's orders have a letter each."},

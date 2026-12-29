@@ -268,8 +268,11 @@ uint64_t plat_time_ns(void) {
 }
 
 void plat_sleep_ms(uint32_t ms) {
-    if (ms) sleep_ms(ms);
-    else tight_loop_contents();
+    if (ms) {   /* the mouse read meanwhile: its reports come one for each request */
+        const absolute_time_t until = make_timeout_time_ms(ms);
+        do frank_input_poll();
+        while (!time_reached(until));
+    } else tight_loop_contents();
 }
 
 /* ------------------------------------------------------------------ input */
@@ -332,7 +335,7 @@ static uint32_t mouse_poll(void) {
     if (dx || dy) {
         const int div = mouse_div16[fw_cfg.mouse < 1 ? 5 : fw_cfg.mouse];
         acc_x += dx * 16;
-        acc_y += dy * 16;
+        acc_y += (fw_cfg.mouse_invert ? -dy : dy) * 16;
         move_to(cur_x + acc_x / div, cur_y + acc_y / div);
         acc_x %= div;
         acc_y %= div;

@@ -209,6 +209,7 @@ bool ui_hal_mouse(int *dx, int *dy, uint32_t *buttons) {
     int wheel;
     uint8_t b = was;
     frank_input_mouse(dx, dy, &wheel, &b);
+    if (fw_cfg.mouse_invert) *dy = -*dy;   /* frank-sdk: up is +; the screen: down */
     *buttons = b & 3u;
     const bool news = *dx || *dy || b != was;
     was = b;

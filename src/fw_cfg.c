@@ -62,6 +62,7 @@ static const struct { const char *name; int *var; int lo, hi, def; const char *c
     {"music_volume", &fw_cfg.music_volume, 0, 10, 10},
     {"mouse", &fw_cfg.mouse, 1, 10, 5},
     {"left_handed", &fw_cfg.left_handed, 0, 1, 0},
+    {"mouse_invert", &fw_cfg.mouse_invert, 0, 1, 1},
     {"keyboard", &fw_cfg.keyboard, 0, 3, 0},
     {"pad_speed", &fw_cfg.pad_speed, 1, 10, 5},
     {"dead_zone", &fw_cfg.dead_zone, 5, 60, 20},
